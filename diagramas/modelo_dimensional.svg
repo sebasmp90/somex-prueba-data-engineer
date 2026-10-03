@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1810" height="790" viewBox="0 0 1810 790">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0,0 L10,5 L0,10 z" fill="#6B7280"/></marker></defs>
+<rect width="100%" height="100%" fill="white"/>
+<text x="905.0" y="34" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#111827">Modelo dimensional (constelación de hechos) · Gold</text>
+<rect x="560" y="300" width="300" height="215" rx="8" fill="white" stroke="#F59E0B" stroke-width="1.6"/>
+<path d="M560,308 a8,8 0 0 1 8,-8 h284 a8,8 0 0 1 8,8 v40 h-300 z" fill="#FEF3C7"/>
+<text x="572" y="321" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#111827">fct_ventas</text>
+<text x="572" y="339" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#4B5563">Grano: 1 línea de venta deduplicada</text>
+<text x="572" y="366" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">FK fecha_key</text>
+<text x="572" y="383" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">FK cliente_sk</text>
+<text x="572" y="400" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">FK producto_sk</text>
+<text x="572" y="417" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">FK zona_sk</text>
+<text x="572" y="434" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">cantidad_kg</text>
+<text x="572" y="451" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">valor_subtotal</text>
+<text x="572" y="468" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">costo_variable</text>
+<text x="572" y="485" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">margen_valor</text>
+<text x="572" y="502" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">_hash_negocio · _id_lote</text>
+<rect x="1000" y="300" width="300" height="147" rx="8" fill="white" stroke="#F59E0B" stroke-width="1.6"/>
+<path d="M1000,308 a8,8 0 0 1 8,-8 h284 a8,8 0 0 1 8,8 v40 h-300 z" fill="#FEF3C7"/>
+<text x="1012" y="321" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#111827">fct_presupuesto</text>
+<text x="1012" y="339" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#4B5563">Grano: mes × zona × producto</text>
+<text x="1012" y="366" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">FK fecha_key (día 1 del mes)</text>
+<text x="1012" y="383" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">FK zona_sk</text>
+<text x="1012" y="400" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">FK producto_sk</text>
+<text x="1012" y="417" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">presupuesto_kg</text>
+<text x="1012" y="434" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">presupuesto_valor</text>
+<rect x="120" y="300" width="300" height="147" rx="8" fill="white" stroke="#F59E0B" stroke-width="1.6"/>
+<path d="M120,308 a8,8 0 0 1 8,-8 h284 a8,8 0 0 1 8,8 v40 h-300 z" fill="#FEF3C7"/>
+<text x="132" y="321" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#111827">fct_cartera_snapshot</text>
+<text x="132" y="339" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#4B5563">Grano: fecha de corte × cliente</text>
+<text x="132" y="366" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">FK fecha_corte_key</text>
+<text x="132" y="383" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">FK cliente_sk</text>
+<text x="132" y="400" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">saldo</text>
+<text x="132" y="417" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">dias_mora</text>
+<text x="132" y="434" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">rango_mora (0-30, 31-60…)</text>
+<rect x="560" y="70" width="300" height="113" rx="8" fill="white" stroke="#3B82F6" stroke-width="1.6"/>
+<path d="M560,78 a8,8 0 0 1 8,-8 h284 a8,8 0 0 1 8,8 v40 h-300 z" fill="#DBEAFE"/>
+<text x="572" y="91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#111827">dim_fecha</text>
+<text x="572" y="109" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#4B5563">Grano: día · rol-playing (venta, corte)</text>
+<text x="572" y="136" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">PK fecha_key (yyyymmdd)</text>
+<text x="572" y="153" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">fecha · anio · mes · anio_mes</text>
+<text x="572" y="170" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">trimestre · es_cierre_mes</text>
+<rect x="120" y="610" width="300" height="164" rx="8" fill="white" stroke="#3B82F6" stroke-width="1.6"/>
+<path d="M120,618 a8,8 0 0 1 8,-8 h284 a8,8 0 0 1 8,8 v40 h-300 z" fill="#DBEAFE"/>
+<text x="132" y="631" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#111827">dim_cliente  (SCD2)</text>
+<text x="132" y="649" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#4B5563">1 fila por versión del cliente</text>
+<text x="132" y="676" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">PK cliente_sk</text>
+<text x="132" y="693" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">id_cliente (llave natural)</text>
+<text x="132" y="710" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">nombre · segmento · estado</text>
+<text x="132" y="727" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">municipio · departamento</text>
+<text x="132" y="744" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">valido_desde · valido_hasta</text>
+<text x="132" y="761" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">es_actual · es_inferido</text>
+<rect x="560" y="610" width="300" height="164" rx="8" fill="white" stroke="#3B82F6" stroke-width="1.6"/>
+<path d="M560,618 a8,8 0 0 1 8,-8 h284 a8,8 0 0 1 8,8 v40 h-300 z" fill="#DBEAFE"/>
+<text x="572" y="631" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#111827">dim_producto  (SCD2)</text>
+<text x="572" y="649" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#4B5563">1 fila por versión del producto</text>
+<text x="572" y="676" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">PK producto_sk</text>
+<text x="572" y="693" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">id_producto (llave natural)</text>
+<text x="572" y="710" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">producto · categoria · familia</text>
+<text x="572" y="727" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">estado</text>
+<text x="572" y="744" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">valido_desde · valido_hasta</text>
+<text x="572" y="761" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">es_actual · es_inferido</text>
+<rect x="1000" y="610" width="300" height="164" rx="8" fill="white" stroke="#3B82F6" stroke-width="1.6"/>
+<path d="M1000,618 a8,8 0 0 1 8,-8 h284 a8,8 0 0 1 8,8 v40 h-300 z" fill="#DBEAFE"/>
+<text x="1012" y="631" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#111827">dim_zona  (SCD2 + tipo 1)</text>
+<text x="1012" y="649" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#4B5563">1 fila por versión de la zona</text>
+<text x="1012" y="676" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">PK zona_sk</text>
+<text x="1012" y="693" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">id_zona (llave natural)</text>
+<text x="1012" y="710" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">zona (histórico) · zona_actual</text>
+<text x="1012" y="727" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">macrozona · gerente_zona</text>
+<text x="1012" y="744" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">valido_desde · valido_hasta</text>
+<text x="1012" y="761" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">es_actual</text>
+<line x1="710" y1="300" x2="710" y2="183" stroke="#6B7280" stroke-width="1.5"/><text x="716" y="294" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">*</text><text x="716" y="199" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">1</text>
+<line x1="1150" y1="300" x2="860" y2="150" stroke="#6B7280" stroke-width="1.5"/><text x="1136" y="294" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">*</text><text x="866" y="166" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">1</text>
+<line x1="270" y1="300" x2="560" y2="150" stroke="#6B7280" stroke-width="1.5"/><text x="276" y="294" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">*</text><text x="548" y="166" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">1</text>
+<line x1="620" y1="515" x2="330" y2="610" stroke="#6B7280" stroke-width="1.5"/><text x="606" y="529" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">*</text><text x="336" y="604" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">1</text>
+<line x1="710" y1="515" x2="710" y2="610" stroke="#6B7280" stroke-width="1.5"/><text x="716" y="529" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">*</text><text x="716" y="604" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">1</text>
+<line x1="800" y1="515" x2="1060" y2="610" stroke="#6B7280" stroke-width="1.5"/><text x="806" y="529" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">*</text><text x="1048" y="604" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">1</text>
+<line x1="1100" y1="447" x2="830" y2="610" stroke="#6B7280" stroke-width="1.5"/><text x="1086" y="461" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">*</text><text x="836" y="604" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">1</text>
+<line x1="1200" y1="447" x2="1170" y2="610" stroke="#6B7280" stroke-width="1.5"/><text x="1186" y="461" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">*</text><text x="1176" y="604" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">1</text>
+<line x1="270" y1="447" x2="270" y2="610" stroke="#6B7280" stroke-width="1.5"/><text x="276" y="461" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">*</text><text x="276" y="604" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#6B7280">1</text>
+<text x="1360" y="110" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#111827">Decisiones para evitar muchos-a-muchos:</text>
+<text x="1360" y="129" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4B5563">• Solo relaciones 1:* de dimensión a hecho, filtro en una dirección.</text>
+<text x="1360" y="148" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4B5563">• Presupuesto y ventas NO se relacionan entre sí: se comparan a través</text>
+<text x="1360" y="167" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4B5563">  de dimensiones conformadas (fecha, zona, producto).</text>
+<text x="1360" y="186" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4B5563">• Presupuesto se liga al día 1 del mes; las medidas comparan a nivel mes.</text>
+<text x="1360" y="205" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4B5563">• Cartera no se suma en el tiempo (semi-aditiva): medida con último corte.</text>
+<text x="1360" y="224" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#4B5563">• Claves huérfanas -&gt; miembro 'Desconocido' (sk = -1) o miembro inferido.</text>
+<rect x="1345" y="85" width="440" height="160" rx="10" fill="none" stroke="#D1D5DB"/>
+<rect x="1360" y="270" width="18" height="12" fill="#FEF3C7" stroke="#F59E0B"/><text x="1386" y="281" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#111827">Tabla de hechos</text>
+<rect x="1500" y="270" width="18" height="12" fill="#DBEAFE" stroke="#3B82F6"/><text x="1526" y="281" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#111827">Dimensión</text>
+</svg>
