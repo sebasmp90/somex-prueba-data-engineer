@@ -65,8 +65,12 @@ def configurar_sesion(spark: SparkSession) -> None:
     defecto: si un texto lo acepta el parser antiguo pero no el nuevo, lanza
     SparkUpgradeException, que try_to_timestamp NO atrapa y tumba el job.
     Con CORRECTED, un formato que no aplica devuelve NULL y se prueba el
-    siguiente."""
+    siguiente.
+    Además se fija la zona horaria de Colombia: Fabric usa UTC por defecto y
+    una carga a las 9 p. m. del último día del mes quedaría en el mes
+    siguiente (riesgo de corte de mes, ver Sección E - H4)."""
     spark.conf.set("spark.sql.legacy.timeParserPolicy", "CORRECTED")
+    spark.conf.set("spark.sql.session.timeZone", "America/Bogota")
 
 
 def _anio_mes(col_fecha):

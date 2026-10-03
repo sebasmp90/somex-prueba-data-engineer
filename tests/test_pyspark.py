@@ -3,7 +3,12 @@ Delta Lake no está disponible en este entorno de prueba, así que la escritura
 `replaceWhere` se emula en memoria con la MISMA semántica (borra los periodos
 indicados y escribe los nuevos). La lógica de transformación e
 incrementalidad es exactamente la del notebook."""
-import sys, datetime as dt
+import os, sys, time, datetime as dt
+# Zona horaria fija ANTES de iniciar Spark: las fechas de carga de prueba se
+# crean sin zona horaria y deben interpretarse igual en cualquier servidor
+# (GitHub Actions corre en UTC).
+os.environ["TZ"] = "America/Bogota"
+time.tzset()
 from pathlib import Path
 from decimal import Decimal
 from pyspark.sql import SparkSession, functions as F
@@ -166,6 +171,7 @@ BRONZE.extend([
 cargar_lote("M0", "2026-08-31 02:00:00", [])   # solo refresca la vista
 r = run()
 assert spark.conf.get("spark.sql.legacy.timeParserPolicy") == "CORRECTED"
+assert spark.conf.get("spark.sql.session.timeZone") == "America/Bogota"
 assert len(silver()) == 2, "el lote M1 completo debe quedar vigente aunque sus archivos tengan horas distintas"
 assert {x["Fecha"] for x in silver()} == {dt.date(2026, 8, 15), dt.date(2026, 8, 16)}
 wm_antes, silver_antes = dict(WM), silver()
