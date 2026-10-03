@@ -1,0 +1,4 @@
+duckdb==1.5.6
+sqlglot==30.21.0
+pandas==3.0.6
+pyspark==3.5.3
