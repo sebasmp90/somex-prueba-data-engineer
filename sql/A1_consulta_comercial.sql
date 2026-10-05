@@ -43,8 +43,9 @@ ventas_mes AS (                               -- grano: Año-Mes-Zona-Producto
     WHERE   rn = 1
     GROUP BY YEAR(Fecha), MONTH(Fecha), IdZona, IdProducto
 ),
-presupuesto_mes AS (                          -- mismo grano, SUM por si el origen
-    SELECT  [Año]                      AS Anio,  -- trae más de una fila por llave
+presupuesto_mes AS (                          -- mismo grano: una fila por llave (cruce 1:1).
+    SELECT  [Año]                      AS Anio,  -- La UNICIDAD la garantiza la regla D1-9,
+                                                 -- que bloquea la carga si hay llaves repetidas
             Mes,
             IdZona,
             IdProducto,

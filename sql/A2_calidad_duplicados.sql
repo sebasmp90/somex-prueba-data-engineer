@@ -3,16 +3,16 @@
    Motor objetivo: Microsoft Fabric Warehouse / SQL endpoint (T-SQL)
 
    Contexto: la tabla Ventas NO trae un identificador de transacción
-   (número de factura / línea). Por eso se trabaja en dos niveles:
+   (número de factura / línea). Por eso se distinguen dos tipos:
 
-   Nivel 1 - Duplicado EXACTO (alta confianza)
+   Tipo EXACTO (alta confianza)
      Todos los campos de negocio son iguales:
      Fecha, IdCliente, IdProducto, IdZona, CantidadKg, ValorSubtotal,
      CostoVariable.
      Causa típica: el mismo archivo/extracción cargado dos veces o un
      reproceso sin MERGE.  -> Se conserva 1 registro, el resto se descarta.
 
-   Nivel 2 - Duplicado PROBABLE (requiere revisión)
+   Tipo PROBABLE (requiere revisión)
      Misma llave de negocio (Fecha, IdCliente, IdProducto, IdZona) pero
      medidas distintas. Puede ser (a) una corrección/re-emisión del ERP o
      (b) dos ventas legítimas el mismo día.  -> No se elimina
@@ -47,7 +47,10 @@ HAVING  COUNT(*) > 1
 ORDER BY ValorInflado DESC;
 
 
-/* ---------- 2. Marcado registro a registro + regla de conservación (sobre Bronze) ---------- */
+/* ---------- 2. Marcado registro a registro + regla de conservación (sobre Bronze) ----------
+   En Bronze todo es texto: '100' y '100.0' no se ven iguales. En producción
+   se aplica TRY_CAST a las medidas antes de particionar (como hace el notebook
+   de C1) o se ejecuta sobre datos ya tipados. */
 WITH marcado AS (
     SELECT  v.*,
             ROW_NUMBER() OVER (

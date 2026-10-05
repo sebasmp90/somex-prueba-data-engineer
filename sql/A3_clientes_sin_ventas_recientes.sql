@@ -6,6 +6,8 @@
    Definiciones explícitas (supuestos)
    - Fecha de referencia  = MAX(Fecha) de Ventas, NO GETDATE(): así el
      resultado es reproducible y no depende del día en que se ejecute.
+     GETDATE() solo se usa como protección para descartar fechas futuras
+     erróneas; si no existen, no cambia el resultado.
    - "Últimos 12 meses"   = Fecha >  DATEADD(MONTH, -12, FechaRef)
                             y Fecha <= FechaRef
    - "Últimos 90 días"    = Fecha >  DATEADD(DAY,  -90, FechaRef)

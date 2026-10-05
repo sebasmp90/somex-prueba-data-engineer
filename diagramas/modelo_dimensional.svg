@@ -37,7 +37,7 @@
 <rect x="560" y="70" width="300" height="113" rx="8" fill="white" stroke="#3B82F6" stroke-width="1.6"/>
 <path d="M560,78 a8,8 0 0 1 8,-8 h284 a8,8 0 0 1 8,8 v40 h-300 z" fill="#DBEAFE"/>
 <text x="572" y="91" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#111827">dim_fecha</text>
-<text x="572" y="109" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#4B5563">Grano: día · rol-playing (venta, corte)</text>
+<text x="572" y="109" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#4B5563">Grano: día · conformada (ventas, cartera, ppto.)</text>
 <text x="572" y="136" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#111827">PK fecha_key (yyyymmdd)</text>
 <text x="572" y="153" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">fecha · anio · mes · anio_mes</text>
 <text x="572" y="170" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="400" fill="#111827">trimestre · es_cierre_mes</text>

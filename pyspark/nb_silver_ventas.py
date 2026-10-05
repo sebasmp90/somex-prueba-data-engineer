@@ -61,8 +61,8 @@ COLS_NEGOCIO   = ["Fecha", "IdCliente", "IdProducto", "IdZona",
 # 2. FUNCIONES PURAS DE TRANSFORMACIÓN (C1)
 # ----------------------------------------------------------------------------
 def configurar_sesion(spark: SparkSession) -> None:
-    """Spark 3.5 (Fabric Runtime 1.3) usa timeParserPolicy=EXCEPTION por
-    defecto: si un texto lo acepta el parser antiguo pero no el nuevo, lanza
+    """Spark 3.5 usa timeParserPolicy=EXCEPTION por defecto (valor de Spark
+    open source; se fija explícitamente para no depender del runtime): si un texto lo acepta el parser antiguo pero no el nuevo, lanza
     SparkUpgradeException, que try_to_timestamp NO atrapa y tumba el job.
     Con CORRECTED, un formato que no aplica devuelve NULL y se prueba el
     siguiente.
@@ -102,11 +102,11 @@ def tipar(df: DataFrame) -> DataFrame:
 
 
 def seleccionar_carga_vigente(df: DataFrame, modo: str) -> DataFrame:
-    """Regla de deduplicación nivel 1 (entre cargas).
+    """Regla previa de vigencia por lote (entre cargas).
     VENTANA: por cada periodo solo cuenta el LOTE (extracción) más reciente.
              La vigencia se decide por _id_lote y no por fila, porque un lote
              puede traer varios archivos con _fecha_carga distintas.
-    APPEND : se conservan todas las cargas (el nivel 2 quita repetidos)."""
+    APPEND : se conservan todas las cargas (el duplicado exacto quita repetidos)."""
     if modo == "APPEND":
         return df
     w_lote = Window.partitionBy("_id_lote")
@@ -121,7 +121,7 @@ def seleccionar_carga_vigente(df: DataFrame, modo: str) -> DataFrame:
 
 
 def marcar_duplicados(df: DataFrame) -> DataFrame:
-    """Regla de deduplicación nivel 2 (duplicado exacto).
+    """Duplicado EXACTO (misma regla de A2).
     Mismos valores tipados en los 7 campos de negocio -> se conserva el de
     la carga más reciente; desempate determinístico por archivo y fila."""
     w = (Window.partitionBy(*COLS_NEGOCIO)
@@ -269,8 +269,11 @@ def guardar_watermark(spark: SparkSession, tabla_origen: str, valor) -> None:
 # ----------------------------------------------------------------------------
 def periodos_afectados(bronze_tipado: DataFrame, wm_anterior, wm_nuevo, forzados: str) -> list:
     """Periodos que tocan las cargas nuevas (_fecha_carga en (wm_anterior, wm_nuevo])
-    más los forzados manualmente. Una corrección tardía de julio que llega
-    en septiembre vuelve a abrir julio automáticamente."""
+    más los forzados manualmente. Si una extracción nueva vuelve a traer un
+    mes anterior (p. ej. agosto en la carga del 15-sep), ese mes se reabre
+    automáticamente. Un mes FUERA de la ventana de extracción solo se corrige
+    re-extrayéndolo (se amplía la ventana en la tabla de control de la
+    ingesta) y luego reprocesándolo con PERIODOS_FORZADOS."""
     nuevas = bronze_tipado.filter(F.col("_fecha_carga") <= F.lit(wm_nuevo))
     if wm_anterior is not None:
         nuevas = nuevas.filter(F.col("_fecha_carga") > F.lit(wm_anterior))
