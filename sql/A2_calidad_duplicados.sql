@@ -48,10 +48,22 @@ ORDER BY ValorInflado DESC;
 
 
 /* ---------- 2. Marcado registro a registro + regla de conservación (sobre Bronze) ----------
-   En Bronze todo es texto: '100' y '100.0' no se ven iguales. En producción
-   se aplica TRY_CAST a las medidas antes de particionar (como hace el notebook
-   de C1) o se ejecuta sobre datos ya tipados. */
-WITH marcado AS (
+   En Bronze todo es texto: '100' y '100.0' no se verían iguales. Por eso se
+   tipan las medidas, la fecha y las claves ANTES de comparar (misma idea del
+   notebook de C1). Los formatos de fecha distintos al ISO se normalizan en
+   Silver; aquí quedan NULL y no se agrupan como duplicado. */
+WITH tipado AS (
+    SELECT  b._fecha_carga, b._archivo_origen, b._fila_origen,
+            TRY_CAST(b.Fecha         AS DATE)          AS Fecha,
+            UPPER(TRIM(b.IdCliente))                   AS IdCliente,
+            UPPER(TRIM(b.IdProducto))                  AS IdProducto,
+            UPPER(TRIM(b.IdZona))                      AS IdZona,
+            TRY_CAST(b.CantidadKg    AS DECIMAL(18,3)) AS CantidadKg,
+            TRY_CAST(b.ValorSubtotal AS DECIMAL(18,2)) AS ValorSubtotal,
+            TRY_CAST(b.CostoVariable AS DECIMAL(18,2)) AS CostoVariable
+    FROM    lh_bronze.dbo.erp_ventas AS b
+),
+marcado AS (
     SELECT  v.*,
             ROW_NUMBER() OVER (
                 PARTITION BY v.Fecha, v.IdCliente, v.IdProducto, v.IdZona,
@@ -65,7 +77,7 @@ WITH marcado AS (
                 PARTITION BY v.Fecha, v.IdCliente, v.IdProducto, v.IdZona,
                              v.CantidadKg, v.ValorSubtotal, v.CostoVariable
             ) AS filas_identicas
-    FROM    lh_bronze.dbo.erp_ventas AS v
+    FROM    tipado AS v
 )
 SELECT  m.*,
         -- Acción automática: solo se descarta lo que es duplicado exacto

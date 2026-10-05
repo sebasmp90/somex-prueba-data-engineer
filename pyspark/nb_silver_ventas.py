@@ -18,6 +18,8 @@
 #       _fecha_carga    timestamp de llegada a Bronze (base del watermark)
 #       _archivo_origen archivo / consulta de origen
 #       _fila_origen    número de fila dentro del lote
+#       _periodo_desde  ventana DECLARADA del lote (AAAAMM), tomada de la
+#       _periodo_hasta  tabla de control de la ingesta (modo VENTANA)
 #   - Bronze es append-only: nunca se borra ni se corrige, es la evidencia.
 # =============================================================================
 
@@ -49,6 +51,9 @@ ID_EJECUCION        = "manual"         # el pipeline envía @pipeline().RunId
 # Control bloqueante: si los rechazos (sin contar duplicados) superan este %
 # de los registros vigentes, el notebook falla ANTES de escribir.
 UMBRAL_RECHAZO      = 0.05
+# Guarda de volumen (modo VENTANA): si el lote nuevo trae para un mes menos
+# filas que el lote vigente anterior en más de este %, falla antes de escribir.
+UMBRAL_CAIDA_VOLUMEN = 0.30
 
 # Del más específico al menos específico
 FORMATOS_FECHA = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "dd/MM/yyyy", "yyyyMMdd"]
@@ -62,7 +67,8 @@ COLS_NEGOCIO   = ["Fecha", "IdCliente", "IdProducto", "IdZona",
 # ----------------------------------------------------------------------------
 def configurar_sesion(spark: SparkSession) -> None:
     """Spark 3.5 usa timeParserPolicy=EXCEPTION por defecto (valor de Spark
-    open source; se fija explícitamente para no depender del runtime): si un texto lo acepta el parser antiguo pero no el nuevo, lanza
+    open source; se fija explícitamente para no depender del runtime).
+    Si el parser antiguo acepta un texto que el nuevo no, Spark lanza
     SparkUpgradeException, que try_to_timestamp NO atrapa y tumba el job.
     Con CORRECTED, un formato que no aplica devuelve NULL y se prueba el
     siguiente.
@@ -101,30 +107,86 @@ def tipar(df: DataFrame) -> DataFrame:
         F.coalesce(_anio_mes(F.col("Fecha")), _anio_mes(F.col("_fecha_carga"))))
 
 
+def _lotes(df: DataFrame) -> DataFrame:
+    """Una fila por lote: su momento de carga y la ventana de meses que declara."""
+    return (df.groupBy("_id_lote")
+              .agg(F.max("_fecha_carga").alias("_ts_lote"),
+                   F.min("_periodo_desde").alias("_desde"),
+                   F.max("_periodo_hasta").alias("_hasta")))
+
+
+def _cobertura(df: DataFrame) -> DataFrame:
+    """(periodo, lote) para cada lote cuya ventana DECLARADA cubre el periodo.
+    Un lote cubre un mes aunque no traiga filas de ese mes (mes anulado)."""
+    lotes = _lotes(df)
+    return (df.select("periodo_proceso").distinct()
+              .join(F.broadcast(lotes),
+                    F.col("periodo_proceso").between(F.col("_desde"), F.col("_hasta"))))
+
+
 def seleccionar_carga_vigente(df: DataFrame, modo: str) -> DataFrame:
     """Regla previa de vigencia por lote (entre cargas).
-    VENTANA: por cada periodo solo cuenta el LOTE (extracción) más reciente.
-             La vigencia se decide por _id_lote y no por fila, porque un lote
-             puede traer varios archivos con _fecha_carga distintas.
+    VENTANA: el lote vigente de un mes es el más reciente cuya ventana
+             DECLARADA (tabla de control) cubre ese mes. Se decide por lote y
+             no por fila: una fila de julio colada en la extracción de
+             agosto-septiembre no convierte a ese lote en la foto de julio;
+             esa fila se marca FUERA_DE_VENTANA y se rechaza.
     APPEND : se conservan todas las cargas (el duplicado exacto quita repetidos)."""
     if modo == "APPEND":
-        return df
-    w_lote = Window.partitionBy("_id_lote")
-    w_periodo = Window.partitionBy("periodo_proceso")
-    return (df.withColumn("_ts_lote", F.max("_fecha_carga").over(w_lote))
-              .withColumn("_ts_vigente", F.max("_ts_lote").over(w_periodo))
-              # Filas sin fecha válida no pertenecen a ningún mes de negocio:
-              # no pueden ser reemplazadas, se conservan para que queden en
-              # rechazos como evidencia hasta que se corrijan en origen.
-              .filter((F.col("_ts_lote") == F.col("_ts_vigente")) | F.col("Fecha").isNull())
-              .drop("_ts_lote", "_ts_vigente"))
+        return df.withColumn("_fuera_de_ventana", F.lit(False))
+    vigente = (_cobertura(df).groupBy("periodo_proceso")
+                             .agg(F.max("_ts_lote").alias("_ts_vigente")))
+    en_ventana = F.coalesce(
+        F.col("periodo_proceso").between(F.col("_desde"), F.col("_hasta")), F.lit(False))
+    out = (df.join(F.broadcast(_lotes(df)), "_id_lote")
+             .join(vigente, "periodo_proceso", "left")
+             .withColumn("_fuera_de_ventana", F.col("Fecha").isNotNull() & ~en_ventana))
+    # Se conservan: filas del lote vigente; filas fuera de ventana (irán a
+    # rechazos); y filas sin fecha válida, que no pertenecen a ningún mes de
+    # negocio y quedan en rechazos como evidencia hasta corregirse en origen.
+    return (out.filter(F.col("Fecha").isNull() | F.col("_fuera_de_ventana")
+                       | (F.col("_ts_lote") == F.col("_ts_vigente")))
+               .drop("_ts_lote", "_ts_vigente", "_desde", "_hasta"))
+
+
+def caidas_de_volumen(df: DataFrame, umbral: float, wm_anterior=None) -> list:
+    """Guarda de volumen por mes (modo VENTANA). Compara las filas que trae el
+    lote vigente NUEVO contra las del lote vigente anterior del mismo mes. Si
+    caen más que el umbral (p. ej. una extracción incompleta), devuelve el mes
+    para bloquear antes de escribir. Un mes anulado por completo también
+    bloquea: se aprueba relanzando con un umbral mayor, y queda en bitácora."""
+    lotes = _lotes(df)
+    conteos = (df.filter(F.col("Fecha").isNotNull())
+                 .join(F.broadcast(lotes), "_id_lote")
+                 .filter(F.col("periodo_proceso").between(F.col("_desde"), F.col("_hasta")))
+                 .groupBy("periodo_proceso", "_id_lote").count())
+    w = Window.partitionBy("periodo_proceso").orderBy(F.col("_ts_lote").desc())
+    top2 = (_cobertura(df).select("periodo_proceso", "_id_lote", "_ts_lote")
+              .join(conteos, ["periodo_proceso", "_id_lote"], "left")
+              .withColumn("n", F.coalesce(F.col("count"), F.lit(0)))
+              .withColumn("rk", F.row_number().over(w)).filter("rk <= 2")
+              .orderBy("periodo_proceso", "rk").collect())
+    caidas, por_mes = [], {}
+    for r in top2:
+        por_mes.setdefault(r["periodo_proceso"], []).append(r)
+    for mes, filas in por_mes.items():
+        if len(filas) < 2:
+            continue
+        nuevo, anterior = filas
+        es_nuevo = wm_anterior is None or nuevo["_ts_lote"] > wm_anterior
+        if es_nuevo and anterior["n"] > 0 and nuevo["n"] < anterior["n"] * (1 - umbral):
+            caidas.append({"periodo": mes, "filas_lote_anterior": anterior["n"],
+                           "filas_lote_nuevo": nuevo["n"]})
+    return caidas
 
 
 def marcar_duplicados(df: DataFrame) -> DataFrame:
     """Duplicado EXACTO (misma regla de A2).
     Mismos valores tipados en los 7 campos de negocio -> se conserva el de
     la carga más reciente; desempate determinístico por archivo y fila."""
-    w = (Window.partitionBy(*COLS_NEGOCIO)
+    # _fuera_de_ventana separa los grupos: una fila colada fuera de su ventana
+    # nunca debe "ganarle" a la fila legítima idéntica del lote vigente.
+    w = (Window.partitionBy(*COLS_NEGOCIO, "_fuera_de_ventana")
                .orderBy(F.col("_fecha_carga").desc(),
                         F.col("_archivo_origen").desc(),
                         F.col("_fila_origen").asc()))
@@ -160,9 +222,13 @@ def validar(df: DataFrame, clientes: DataFrame, productos: DataFrame,
         (F.col("CostoVariable") < 0,                                      "COSTO_NEGATIVO"),
         (F.col("IdCliente").isNull() | F.col("IdProducto").isNull()
             | F.col("IdZona").isNull(),                                   "CLAVE_NULA"),
-        (F.col("IdCliente").isNotNull()  & F.col("_existe_IdCliente").isNull(),  "CLIENTE_NO_EXISTE"),
-        (F.col("IdProducto").isNotNull() & F.col("_existe_IdProducto").isNull(), "PRODUCTO_NO_EXISTE"),
-        (F.col("IdZona").isNotNull()     & F.col("_existe_IdZona").isNull(),     "ZONA_NO_EXISTE"),
+        (F.col("IdCliente").isNotNull()
+            & F.col("_existe_IdCliente").isNull(),                        "CLIENTE_NO_EXISTE"),
+        (F.col("IdProducto").isNotNull()
+            & F.col("_existe_IdProducto").isNull(),                       "PRODUCTO_NO_EXISTE"),
+        (F.col("IdZona").isNotNull()
+            & F.col("_existe_IdZona").isNull(),                           "ZONA_NO_EXISTE"),
+        (F.col("_fuera_de_ventana"),                                      "FUERA_DE_VENTANA"),
     ]
     motivos = F.array(*[F.when(cond, F.lit(m)) for cond, m in reglas])
     df = df.withColumn("motivos_rechazo", F.filter(motivos, lambda x: x.isNotNull()))
@@ -171,7 +237,8 @@ def validar(df: DataFrame, clientes: DataFrame, productos: DataFrame,
     estructurales = F.array(*[F.lit(m) for m in [
         "FECHA_NULA", "FECHA_FORMATO_INVALIDO", "FECHA_FUTURA", "FECHA_FUERA_DE_RANGO",
         "CANTIDAD_NO_NUMERICA", "VALOR_NO_NUMERICO", "COSTO_NO_NUMERICO",
-        "CANTIDAD_NEGATIVA", "VALOR_NEGATIVO", "COSTO_NEGATIVO", "CLAVE_NULA"]])
+        "CANTIDAD_NEGATIVA", "VALOR_NEGATIVO", "COSTO_NEGATIVO", "CLAVE_NULA",
+        "FUERA_DE_VENTANA"]])
     return (df
         .withColumn("tipo_rechazo", F.when(F.size("motivos_rechazo") == 0, F.lit(None))
             .when(F.array_contains("motivos_rechazo", "DUPLICADO_EXACTO"), F.lit("DUPLICADO"))
@@ -184,7 +251,8 @@ def validar(df: DataFrame, clientes: DataFrame, productos: DataFrame,
 def calcular_metricas(df: DataFrame) -> DataFrame:
     """Margen calculado de forma segura y columna AñoMes."""
     return (df
-        .withColumn("MargenValor", (F.col("ValorSubtotal") - F.col("CostoVariable")).cast("decimal(18,2)"))
+        .withColumn("MargenValor",
+                    (F.col("ValorSubtotal") - F.col("CostoVariable")).cast("decimal(18,2)"))
         .withColumn("MargenPct",
             F.when(F.col("ValorSubtotal") != 0,
                    (F.col("MargenValor") / F.col("ValorSubtotal")).cast("decimal(9,4)"))
@@ -209,7 +277,8 @@ def transformar_tipado(tipado: DataFrame, clientes: DataFrame, productos: DataFr
     base = (base.withColumn("_id_ejecucion", F.lit(id_ejecucion))
                 .withColumn("_fecha_proceso", F.current_timestamp())
                 .withColumn("_hash_negocio", F.sha2(F.concat_ws("|", *[
-                    F.coalesce(F.col(c).cast("string"), F.lit("<NULL>")) for c in COLS_NEGOCIO]), 256)))
+                    F.coalesce(F.col(c).cast("string"), F.lit("<NULL>"))
+                    for c in COLS_NEGOCIO]), 256)))
 
     lineage = ["_id_lote", "_fecha_carga", "_archivo_origen", "_fila_origen",
                "_hash_negocio", "_id_ejecucion", "_fecha_proceso"]
@@ -278,14 +347,30 @@ def periodos_afectados(bronze_tipado: DataFrame, wm_anterior, wm_nuevo, forzados
     if wm_anterior is not None:
         nuevas = nuevas.filter(F.col("_fecha_carga") > F.lit(wm_anterior))
     periodos = {r[0] for r in nuevas.select("periodo_proceso").distinct().collect()}
+    # También los meses de la ventana DECLARADA de los lotes nuevos: un mes que
+    # se anuló por completo no trae filas, pero el lote dice que lo cubre.
+    if "_periodo_desde" in nuevas.columns:
+        for d, h in nuevas.select("_periodo_desde", "_periodo_hasta").distinct().collect():
+            if d is not None and h is not None:
+                periodos |= set(_meses_entre(int(d), int(h)))
     periodos |= {int(p) for p in forzados.split(",") if p.strip()}
     return sorted(periodos)
+
+
+def _meses_entre(desde: int, hasta: int) -> list:
+    """[202607, 202608, ...] entre dos meses AAAAMM, inclusive."""
+    meses, a, m = [], desde // 100, desde % 100
+    while a * 100 + m <= hasta:
+        meses.append(a * 100 + m)
+        a, m = (a + 1, 1) if m == 12 else (a, m + 1)
+    return meses
 
 
 def procesar_incremental(spark: SparkSession, escribir=escribir_reemplazando_periodos,
                          modo: str = MODO_EXTRACCION, forzados: str = PERIODOS_FORZADOS,
                          id_ejecucion: str = ID_EJECUCION,
-                         umbral_rechazo: float = UMBRAL_RECHAZO) -> dict:
+                         umbral_rechazo: float = UMBRAL_RECHAZO,
+                         umbral_caida: float = UMBRAL_CAIDA_VOLUMEN) -> dict:
     configurar_sesion(spark)
     bronze = spark.read.table(TABLA_BRONZE)
 
@@ -293,7 +378,8 @@ def procesar_incremental(spark: SparkSession, escribir=escribir_reemplazando_per
     # se procesa en la siguiente corrida (evita perder registros).
     wm_anterior = leer_watermark(spark, TABLA_BRONZE)
     wm_nuevo = bronze.agg(F.max("_fecha_carga")).first()[0]
-    if wm_nuevo is None or (wm_anterior is not None and wm_nuevo <= wm_anterior and not forzados):
+    sin_nuevos = wm_anterior is not None and wm_nuevo <= wm_anterior
+    if wm_nuevo is None or (sin_nuevos and not forzados):
         return {"estado": "SIN_CAMBIOS", "periodos": []}
 
     tipado = tipar(bronze.filter(F.col("_fecha_carga") <= F.lit(wm_nuevo)))
@@ -302,6 +388,13 @@ def procesar_incremental(spark: SparkSession, escribir=escribir_reemplazando_per
     # Se recalcula el periodo COMPLETO (todas sus cargas en Bronze), no solo
     # las filas nuevas: así la deduplicación ve todas las versiones.
     alcance = tipado.filter(F.col("periodo_proceso").isin(periodos))
+
+    # Guarda de volumen ANTES de transformar y escribir (D1 regla 8).
+    if modo == "VENTANA":
+        caidas = caidas_de_volumen(alcance, umbral_caida, wm_anterior)
+        if caidas:
+            raise ValueError(f"BLOQUEADO: caída de volumen por mes {caidas}")
+
     validos, rechazados = transformar_tipado(
         alcance,
         spark.read.table(TABLA_CLIENTES),
@@ -325,7 +418,8 @@ def procesar_incremental(spark: SparkSession, escribir=escribir_reemplazando_per
                 "reemplazadas_por_carga_posterior": n_alcance - n_val - n_rech,
                 "watermark_anterior": str(wm_anterior), "watermark_nuevo": str(wm_nuevo)}
     if tasa > umbral_rechazo:
-        raise ValueError(f"BLOQUEADO: tasa de rechazo {tasa:.2%} > umbral {umbral_rechazo:.0%}. {metricas}")
+        raise ValueError(f"BLOQUEADO: tasa de rechazo {tasa:.2%} > umbral "
+                         f"{umbral_rechazo:.0%}. {metricas}")
 
     escribir(validos, TABLA_SILVER, periodos)
     escribir(rechazados, TABLA_RECHAZOS, periodos)

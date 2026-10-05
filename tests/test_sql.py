@@ -50,7 +50,11 @@ presupuesto = pd.DataFrame([
 con = duckdb.connect()
 con.execute("CREATE SCHEMA dbo")
 con.execute("ATTACH ':memory:' AS lh_bronze"); con.execute("CREATE SCHEMA lh_bronze.dbo")
-con.register("tmp", ventas); con.execute("CREATE TABLE lh_bronze.dbo.erp_ventas AS SELECT * FROM tmp"); con.unregister("tmp")
+# Bronze guarda todo como texto: se simula, y una copia escribe "1000.00" en vez de "1000.0"
+bronze = ventas.astype(str)
+bronze.loc[bronze["_fila_origen"] == "2", "ValorSubtotal"] = "1000.00"
+bronze["_fila_origen"] = bronze["_fila_origen"].astype(int)
+con.register("tmp", bronze); con.execute("CREATE TABLE lh_bronze.dbo.erp_ventas AS SELECT * FROM tmp"); con.unregister("tmp")
 for name, df in dict(Ventas=ventas, Clientes=clientes, Productos=productos,
                      Zonas=zonas, Presupuesto=presupuesto).items():
     con.register("tmp", df); con.execute(f"CREATE TABLE dbo.{name} AS SELECT * FROM tmp"); con.unregister("tmp")

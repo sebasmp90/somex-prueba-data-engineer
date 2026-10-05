@@ -46,7 +46,7 @@ Las consultas y el notebook se prueban con datos sintéticos que incluyen duplic
 | Prueba | Qué verifica |
 |---|---|
 | `tests/test_sql.py` | A1: no duplicación del presupuesto, divisiones por cero y cuadre de totales · A2: detección y regla de conservación · A3: ventanas de 12 meses / 90 días y casos de borde |
-| `tests/test_pyspark.py` | 6 escenarios: primera carga · idempotencia (re-ejecución, reproceso forzado, falla antes del watermark) · corrección y anulación tardías · maestro que llega tarde · modo APPEND · compatibilidad Spark 3.5 y control bloqueante |
+| `tests/test_pyspark.py` | 8 escenarios: primera carga · idempotencia (re-ejecución, reproceso forzado, falla antes del watermark) · corrección y anulación tardías · maestro que llega tarde · modo APPEND · compatibilidad Spark 3.5 y control bloqueante · fila fuera de la ventana del lote · guarda de volumen por mes |
 
 Para ejecutarlas localmente (Python 3.11 y Java 17):
 

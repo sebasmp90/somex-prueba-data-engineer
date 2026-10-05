@@ -39,14 +39,21 @@ def escribir_emulado(df, tabla, periodos):
     STORE[tabla] = viejos + nuevos
 
 BRONZE_COLS = ["Fecha","IdCliente","IdProducto","IdZona","CantidadKg","ValorSubtotal",
-               "CostoVariable","_id_lote","_fecha_carga","_archivo_origen","_fila_origen"]
+               "CostoVariable","_id_lote","_fecha_carga","_archivo_origen","_fila_origen",
+               "_periodo_desde","_periodo_hasta"]
+INT_COLS = {"_fila_origen", "_periodo_desde", "_periodo_hasta"}
 BRONZE = []
-def cargar_lote(lote, fecha_carga, filas):
+def refrescar_bronze():
+    spark.createDataFrame(BRONZE, ",".join(
+        f"{c} {'timestamp' if c == '_fecha_carga' else 'int' if c in INT_COLS else 'string'}"
+        for c in BRONZE_COLS)).createOrReplaceTempView("bronze")
+
+def cargar_lote(lote, fecha_carga, filas, ventana=(None, None)):
+    """ventana = (AAAAMM desde, AAAAMM hasta) declarada en la tabla de control."""
     ts = dt.datetime.fromisoformat(fecha_carga)
     for i, f in enumerate(filas, 1):
-        BRONZE.append((*f, lote, ts, f"{lote}.csv", i))
-    spark.createDataFrame(BRONZE, ",".join(f"{c} {'timestamp' if c=='_fecha_carga' else 'int' if c=='_fila_origen' else 'string'}"
-                                           for c in BRONZE_COLS)).createOrReplaceTempView("bronze")
+        BRONZE.append((*f, lote, ts, f"{lote}.csv", i, *ventana))
+    refrescar_bronze()
 
 def maestros(clientes):
     spark.createDataFrame([(c, "Activo") for c in clientes], "IdCliente string, Estado string").createOrReplaceTempView("clientes")
@@ -54,7 +61,8 @@ def maestros(clientes):
     spark.createDataFrame([("Z1",), ("Z2",)], "IdZona string").createOrReplaceTempView("zonas")
 
 def run(**kw):
-    kw.setdefault("umbral_rechazo", 1.0)   # los escenarios 1-5 prueban lógica con muchos errores a propósito
+    kw.setdefault("umbral_rechazo", 1.0)   # los escenarios prueban lógica con muchos errores a propósito
+    kw.setdefault("umbral_caida", 1.0)     # la guarda de volumen se prueba aparte (escenario 8)
     r = nb.procesar_incremental(spark, escribir=escribir_emulado, id_ejecucion="test", **kw)
     print("  ->", {k: r[k] for k in r if k in ("estado","periodos","filas_alcance","validos","rechazados","reemplazadas_por_carga_posterior")})
     return r
@@ -68,7 +76,7 @@ maestros(["C1", "C2", "C3"])
 
 # ======================= Escenario 1: primera carga =======================
 print("Escenario 1: primera carga (julio y agosto)")
-cargar_lote("L1", "2026-09-01 02:00:00", [
+cargar_lote("L1", "2026-09-01 02:00:00", ventana=(202607, 202609), filas=[
     ("2026-07-10", "C1", "P1", "Z1", "100", "1000", "600"),
     ("2026-08-05", "C1", "P1", "Z1", "100", "1000", "600"),
     ("2026-08-05", "C1", "P1", "Z1", "100.0", "1000.00", "600"),   # duplicado exacto (tras tipar)
@@ -110,7 +118,7 @@ print("  OK: re-ejecutar no duplica ni cambia el resultado")
 
 # ======================= Escenario 3: actualización tardía =======================
 print("Escenario 3: re-extracción de agosto con corrección y anulación + septiembre nuevo")
-cargar_lote("L2", "2026-09-15 02:00:00", [
+cargar_lote("L2", "2026-09-15 02:00:00", ventana=(202608, 202609), filas=[
     ("2026-08-05", "C1", "P1", "Z1", "100", "1100", "600"),  # corrección de valor (1000 -> 1100)
     ("2026-08-05", "C2", "P2", "Z1", "10", "0", "5"),
     # la venta de C9 del 7-ago ya no viene: fue anulada en el ERP
@@ -133,7 +141,7 @@ print("  OK: la carga más reciente del mes manda; meses no afectados quedan int
 # ======================= Escenario 4: maestro que llega tarde =======================
 print("Escenario 4: cliente huérfano que luego aparece en el maestro")
 # En modo VENTANA cada extracción trae la foto completa del mes: L3 repite la venta de C3
-cargar_lote("L3", "2026-09-16 02:00:00", [("2026-09-12", "C3", "P2", "Z2", "8", "80", "40"),
+cargar_lote("L3", "2026-09-16 02:00:00", ventana=(202609, 202609), filas=[("2026-09-12", "C3", "P2", "Z2", "8", "80", "40"),
                                           ("2026-09-14", "C10", "P1", "Z1", "3", "30", "10")])
 run()
 assert any(x["IdCliente_raw"] == "C10" and x["motivos_rechazo"] == "CLIENTE_NO_EXISTE" for x in rechazos())
@@ -165,8 +173,8 @@ except Exception as e:
 STORE.clear(); WM.clear(); BRONZE.clear()
 ts1, ts2 = dt.datetime(2026, 9, 1, 2, 0), dt.datetime(2026, 9, 1, 2, 7)    # mismo lote, 2 archivos
 BRONZE.extend([
-    ("2026-08-15 10:30:00", "C1", "P1", "Z1", "1", "10", "5", "M1", ts1, "M1_a.csv", 1),
-    ("2026-08-16",          "C2", "P1", "Z1", "2", "20", "5", "M1", ts2, "M1_b.csv", 1),
+    ("2026-08-15 10:30:00", "C1", "P1", "Z1", "1", "10", "5", "M1", ts1, "M1_a.csv", 1, 202608, 202608),
+    ("2026-08-16",          "C2", "P1", "Z1", "2", "20", "5", "M1", ts2, "M1_b.csv", 1, 202608, 202608),
 ])
 cargar_lote("M0", "2026-08-31 02:00:00", [])   # solo refresca la vista
 r = run()
@@ -175,7 +183,7 @@ assert spark.conf.get("spark.sql.session.timeZone") == "America/Bogota"
 assert len(silver()) == 2, "el lote M1 completo debe quedar vigente aunque sus archivos tengan horas distintas"
 assert {x["Fecha"] for x in silver()} == {dt.date(2026, 8, 15), dt.date(2026, 8, 16)}
 wm_antes, silver_antes = dict(WM), silver()
-cargar_lote("M2", "2026-09-02 02:00:00", [("2026-08-15", "C1", "P1", "Z1", "1", "10", "5"),
+cargar_lote("M2", "2026-09-02 02:00:00", ventana=(202608, 202608), filas=[("2026-08-15", "C1", "P1", "Z1", "1", "10", "5"),
                                           ("2026-08-16", "C9", "P1", "Z1", "x", "20", "5")])  # 50 % malo
 try:
     run(umbral_rechazo=0.05); raise AssertionError("debió bloquear")
@@ -183,5 +191,42 @@ except ValueError as e:
     assert "BLOQUEADO" in str(e)
 assert WM == wm_antes and silver() == silver_antes   # nada escrito, watermark intacto
 print("  OK: fecha con hora en Spark 3.5, vigencia por lote, el control bloquea antes de escribir")
+
+# ===== Escenario 7: fila de julio colada en la extracción de agosto-septiembre =====
+print("Escenario 7: una fila fuera de la ventana declarada no reemplaza el mes")
+STORE.clear(); WM.clear(); BRONZE.clear()
+julio = [(f"2026-07-{d:02d}", "C1", "P1", "Z1", "1", "10", "5") for d in range(1, 21)]
+cargar_lote("J1", "2026-08-01 02:00:00", ventana=(202607, 202607), filas=julio)
+run()
+cargar_lote("J2", "2026-09-01 02:00:00", ventana=(202608, 202609), filas=[
+    ("2026-08-10", "C2", "P1", "Z1", "1", "10", "5"),
+    ("2026-07-05", "C1", "P1", "Z1", "1", "10", "5"),   # colada: idéntica a una de J1
+])
+run()
+jul = [x for x in silver() if x["periodo_proceso"] == 202607]
+assert len(jul) == 20 and all(x["_id_lote"] == "J1" for x in jul), len(jul)
+fuera = [x for x in rechazos() if x["motivos_rechazo"] == "FUERA_DE_VENTANA"]
+assert len(fuera) == 1 and fuera[0]["_id_lote"] == "J2" and fuera[0]["tipo_rechazo"] == "ESTRUCTURAL"
+print("  OK: julio conserva sus 20 filas; la fila colada se rechaza como FUERA_DE_VENTANA")
+
+# ===== Escenario 8: mes anulado por completo y guarda de volumen =====
+print("Escenario 8: lote que deja un mes vacío -> la guarda bloquea; aprobado, el mes queda vacío")
+STORE.clear(); WM.clear(); BRONZE.clear()
+cargar_lote("K1", "2026-09-01 02:00:00", ventana=(202608, 202608), filas=[
+    (f"2026-08-{d:02d}", "C1", "P1", "Z1", "1", "10", "5") for d in range(1, 4)])
+run()
+cargar_lote("K2", "2026-10-01 02:00:00", ventana=(202608, 202609), filas=[
+    ("2026-09-03", "C1", "P1", "Z1", "1", "10", "5")])   # agosto ya no trae filas
+wm_antes, silver_antes = dict(WM), silver()
+try:
+    run(umbral_caida=0.30); raise AssertionError("debió bloquear por caída de volumen")
+except ValueError as e:
+    assert "caída de volumen" in str(e) and "202608" in str(e)
+assert WM == wm_antes and silver() == silver_antes
+r = run()          # relanzado con aprobación (umbral_caida = 1.0)
+assert 202608 in r["periodos"]                      # el mes vacío se reprocesa por la ventana declarada
+assert not [x for x in silver() if x["periodo_proceso"] == 202608]
+assert len([x for x in silver() if x["periodo_proceso"] == 202609]) == 1
+print("  OK: caída de volumen bloqueada antes de escribir; con aprobación, agosto queda vacío")
 print("\nTODAS LAS PRUEBAS PYSPARK PASARON")
 spark.stop()
