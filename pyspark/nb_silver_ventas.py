@@ -1,3 +1,4 @@
+# %%
 # =============================================================================
 # Notebook Fabric: nb_silver_ventas
 # Sección C - Transformación (C1) y carga incremental idempotente (C2)
@@ -10,6 +11,10 @@
 #   2. Funciones puras de transformación  -> testeables sin Lakehouse
 #   3. Funciones de E/S (Delta, watermark, bitácora)
 #   4. Orquestación incremental (main)
+# Cada sección empieza con una marca "# %%" (una celda del notebook, formato
+# percent de Jupytext / VS Code). La celda de parámetros lleva la etiqueta
+# "parameters": `jupytext --to ipynb nb_silver_ventas.py` la deja marcada.
+# Al importarla en Fabric se confirma con "Toggle parameter cell".
 #
 # Supuestos sobre Bronze (lh_bronze.erp_ventas)
 #   - Se guarda el dato tal cual llega del ERP, todo como texto, más metadatos
@@ -26,8 +31,9 @@
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
+# %% tags=["parameters"]
 # ----------------------------------------------------------------------------
-# 1. PARÁMETROS (celda "parameters" en Fabric)
+# 1. PARÁMETROS (celda de parámetros: el pipeline sobrescribe estos valores)
 # ----------------------------------------------------------------------------
 TABLA_BRONZE        = "lh_bronze.erp_ventas"
 TABLA_CLIENTES      = "lh_silver.clientes"
@@ -57,9 +63,11 @@ ID_EJECUCION        = "manual"         # el pipeline envía @pipeline().RunId
 # dq_resultados en las primeras semanas de operación.
 UMBRAL_RECHAZO      = 0.05
 # Guarda de volumen (modo VENTANA): si el lote nuevo trae para un mes menos
-# filas que el lote vigente anterior en más de este %, falla antes de escribir.
+# filas que el lote publicado en Silver en más de este %, falla antes de escribir.
 UMBRAL_CAIDA_VOLUMEN = 0.30
 
+# %%
+# Constantes del formato de origen (no las envía el pipeline)
 # Formato numérico acordado con el ERP: punto decimal y sin separador de
 # miles ("1234.56"). Un valor como "1.234,56" se rechaza como no numérico.
 # Del más específico al menos específico
@@ -69,6 +77,7 @@ COLS_NEGOCIO   = ["Fecha", "IdCliente", "IdProducto", "IdZona",
                   "CantidadKg", "ValorSubtotal", "CostoVariable"]
 
 
+# %%
 # ----------------------------------------------------------------------------
 # 2. FUNCIONES PURAS DE TRANSFORMACIÓN (C1)
 # ----------------------------------------------------------------------------
@@ -319,6 +328,7 @@ def transformar_tipado(tipado: DataFrame, clientes: DataFrame, productos: DataFr
     return validos, rechazados
 
 
+# %%
 # ----------------------------------------------------------------------------
 # 3. FUNCIONES DE E/S (Delta Lake en OneLake)
 # ----------------------------------------------------------------------------
@@ -363,6 +373,7 @@ def guardar_watermark(spark: SparkSession, tabla_origen: str, valor) -> None:
         .whenMatchedUpdateAll().whenNotMatchedInsertAll().execute())
 
 
+# %%
 # ----------------------------------------------------------------------------
 # 4. ORQUESTACIÓN INCREMENTAL (C2)
 # ----------------------------------------------------------------------------
@@ -477,6 +488,8 @@ def procesar_incremental(spark: SparkSession, escribir=escribir_reemplazando_per
     return {"estado": "OK", **metricas}
 
 
+# %%
+# Ejecución (en Fabric __name__ == "__main__"; al importarlo en las pruebas no corre)
 if __name__ == "__main__":
     spark = SparkSession.builder.getOrCreate()       # en Fabric ya existe
     def bitacora(estado, detalle):

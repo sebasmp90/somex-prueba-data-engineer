@@ -11,7 +11,7 @@ os.environ["TZ"] = "America/Bogota"
 time.tzset()
 from pathlib import Path
 from decimal import Decimal
-from pyspark.sql import SparkSession, functions as F
+from pyspark.sql import SparkSession
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pyspark"))
 import nb_silver_ventas as nb

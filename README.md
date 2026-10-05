@@ -57,6 +57,8 @@ python tests/test_sql.py
 python tests/test_pyspark.py
 ```
 
+**Uso en Fabric:** `pyspark/nb_silver_ventas.py` está dividido en celdas con marcas `# %%`, y la celda de parámetros lleva la etiqueta `parameters`. Para importarlo como notebook: `jupytext --to ipynb pyspark/nb_silver_ventas.py`; en Fabric se confirma la celda con *Toggle parameter cell*.
+
 > Las consultas T-SQL se ejecutan en las pruebas traduciéndolas automáticamente a DuckDB con `sqlglot`. Delta Lake no está disponible en el entorno de pruebas, así que la escritura `replaceWhere` y el `MERGE` del watermark se emulan con la misma semántica; son lo primero por validar en Fabric, donde se usa Delta nativo.
 
 ---
