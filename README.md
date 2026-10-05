@@ -57,3 +57,7 @@ python tests/test_pyspark.py
 ```
 
 > Las consultas T-SQL se ejecutan en las pruebas traduciéndolas automáticamente a DuckDB con `sqlglot`. Delta Lake no está disponible en el entorno de pruebas, así que la escritura `replaceWhere` se emula con la misma semántica. En Fabric se usa Delta nativo.
+
+---
+
+Los iconos de productos de la Figura 2 son los iconos oficiales de Microsoft Fabric del paquete [`@fabric-msft/svg-icons`](https://www.npmjs.com/package/@fabric-msft/svg-icons) (Microsoft, licencia MIT).
