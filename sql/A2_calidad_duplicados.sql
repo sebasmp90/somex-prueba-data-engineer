@@ -49,12 +49,22 @@ ORDER BY ValorInflado DESC;
 
 /* ---------- 2. Marcado registro a registro + regla de conservación (sobre Bronze) ----------
    En Bronze todo es texto: '100' y '100.0' no se verían iguales. Por eso se
-   tipan las medidas, la fecha y las claves ANTES de comparar (misma idea del
-   notebook de C1). Los formatos de fecha distintos al ISO se normalizan en
-   Silver; aquí quedan NULL y no se agrupan como duplicado. */
+   tipan las medidas, la fecha y las claves ANTES de comparar, con los mismos
+   formatos de fecha del notebook de C1. La fecha se convierte con estilo
+   explícito (TRY_CONVERT 103 / 23 / 112): un TRY_CAST de '05/08/2026'
+   dependería del idioma de la sesión y podría leerlo como 8 de mayo.
+   Las filas cuya fecha o medidas no se pueden tipar NO entran al marcado:
+   quedarían en NULL y dos fechas inválidas distintas parecerían iguales.
+   Se listan aparte como NO_EVALUABLE (en Silver son rechazos ESTRUCTURAL). */
 WITH tipado AS (
     SELECT  b._fecha_carga, b._archivo_origen, b._fila_origen,
-            TRY_CAST(b.Fecha         AS DATE)          AS Fecha,
+            CASE WHEN SUBSTRING(TRIM(b.Fecha), 3, 1) = '/'           -- dd/MM/yyyy
+                      THEN TRY_CONVERT(DATE, TRIM(b.Fecha), 103)
+                 WHEN SUBSTRING(TRIM(b.Fecha), 5, 1) = '-'           -- yyyy-MM-dd [HH:mm:ss]
+                      THEN TRY_CONVERT(DATE, LEFT(TRIM(b.Fecha), 10), 23)
+                 WHEN LEN(TRIM(b.Fecha)) = 8                         -- yyyyMMdd
+                      THEN TRY_CONVERT(DATE, TRIM(b.Fecha), 112)
+            END                                        AS Fecha,
             UPPER(TRIM(b.IdCliente))                   AS IdCliente,
             UPPER(TRIM(b.IdProducto))                  AS IdProducto,
             UPPER(TRIM(b.IdZona))                      AS IdZona,
@@ -62,6 +72,12 @@ WITH tipado AS (
             TRY_CAST(b.ValorSubtotal AS DECIMAL(18,2)) AS ValorSubtotal,
             TRY_CAST(b.CostoVariable AS DECIMAL(18,2)) AS CostoVariable
     FROM    lh_bronze.dbo.erp_ventas AS b
+),
+comparable AS (
+    SELECT  *
+    FROM    tipado
+    WHERE   Fecha IS NOT NULL AND CantidadKg IS NOT NULL
+      AND   ValorSubtotal IS NOT NULL AND CostoVariable IS NOT NULL
 ),
 marcado AS (
     SELECT  v.*,
@@ -77,9 +93,11 @@ marcado AS (
                 PARTITION BY v.Fecha, v.IdCliente, v.IdProducto, v.IdZona,
                              v.CantidadKg, v.ValorSubtotal, v.CostoVariable
             ) AS filas_identicas
-    FROM    tipado AS v
+    FROM    comparable AS v
 )
-SELECT  m.*,
+SELECT  m._fecha_carga, m._archivo_origen, m._fila_origen, m.Fecha,
+        m.IdCliente, m.IdProducto, m.IdZona,
+        m.CantidadKg, m.ValorSubtotal, m.CostoVariable, m.rn_exacto,
         -- Acción automática: solo se descarta lo que es duplicado exacto
         CASE WHEN m.rn_exacto > 1 THEN 'DESCARTAR' ELSE 'CONSERVAR' END AS Accion,
         -- Bandera independiente: la llave tiene variantes con medidas distintas
@@ -87,7 +105,16 @@ SELECT  m.*,
         CASE WHEN m.filas_misma_llave > m.filas_identicas THEN 1 ELSE 0 END AS RequiereRevision
 FROM    marcado AS m
 WHERE   m.filas_misma_llave > 1          -- solo filas involucradas en algún duplicado
-ORDER BY m.Fecha, m.IdCliente, m.IdProducto, m.IdZona, m.rn_exacto;
+UNION ALL
+SELECT  t._fecha_carga, t._archivo_origen, t._fila_origen, t.Fecha,
+        t.IdCliente, t.IdProducto, t.IdZona,
+        t.CantidadKg, t.ValorSubtotal, t.CostoVariable, NULL AS rn_exacto,
+        'NO_EVALUABLE' AS Accion,        -- fecha o medida no tipable: se corrige en origen
+        1              AS RequiereRevision
+FROM    tipado AS t
+WHERE   t.Fecha IS NULL OR t.CantidadKg IS NULL
+   OR   t.ValorSubtotal IS NULL OR t.CostoVariable IS NULL
+ORDER BY Fecha, IdCliente, IdProducto, IdZona, rn_exacto;   -- NO_EVALUABLE (Fecha NULL) primero
 
 
 /* ---------- 3. Impacto en el total (sirve también para la Sección E) ---------- */

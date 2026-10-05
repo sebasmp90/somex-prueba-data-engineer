@@ -14,6 +14,10 @@
                             y Fecha <= FechaRef
    - Cliente activo       = Clientes.Estado = 'Activo' (normalizado con
                             UPPER/TRIM porque el maestro puede venir sucio).
+   - Venta                = línea con kilos o valor positivos. Las
+                            devoluciones y notas crédito (en negativo, ver
+                            supuesto S5) no cuentan como compra, pero sí
+                            restan en los totales informativos.
    - Se deduplica Ventas con la regla de A2 (no cambia la última fecha
      pero sí los totales informativos de 12 meses).
    - Ventas con IdCliente inexistente en el maestro no aplican: la regla
@@ -37,8 +41,10 @@ ventas_dedup AS (
 ),
 ventas_12m AS (                                   -- un registro por cliente
     SELECT  vd.IdCliente,
-            MAX(vd.Fecha)          AS FechaUltimaVenta,
-            COUNT(*)               AS Transacciones12M,
+            MAX(CASE WHEN vd.CantidadKg > 0 OR vd.ValorSubtotal > 0
+                     THEN vd.Fecha END)                   AS FechaUltimaVenta,
+            COUNT(CASE WHEN vd.CantidadKg > 0 OR vd.ValorSubtotal > 0
+                       THEN 1 END)                        AS Transacciones12M,
             SUM(vd.CantidadKg)     AS Kg12M,
             SUM(vd.ValorSubtotal)  AS Valor12M
     FROM    ventas_dedup AS vd

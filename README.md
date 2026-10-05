@@ -34,6 +34,7 @@ Arquitectura medallón (Bronze → Silver → Gold) sobre Lakehouses Delta en On
 | [`sql/A1_consulta_comercial.sql`](sql/A1_consulta_comercial.sql) | A1 | Ventas vs. presupuesto por Año-Mes-Zona-Producto, sin duplicar el presupuesto |
 | [`sql/A2_calidad_duplicados.sql`](sql/A2_calidad_duplicados.sql) | A2 | Duplicados exactos y probables, y regla de conservación |
 | [`sql/A3_clientes_sin_ventas_recientes.sql`](sql/A3_clientes_sin_ventas_recientes.sql) | A3 | Clientes activos sin ventas en los últimos 90 días |
+| [`sql/E_consultas_diagnostico.sql`](sql/E_consultas_diagnostico.sql) | E | Consultas de diagnóstico del incidente: fan-out, versiones vigentes y diferencia diaria contra el ERP |
 | [`pyspark/nb_silver_ventas.py`](pyspark/nb_silver_ventas.py) | C1, C2 | Notebook Fabric: transformación a Silver e incremental idempotente |
 | [`diagramas/`](diagramas) | B1, B2 | Diagramas en PNG y SVG |
 | [`tests/`](tests) | — | Pruebas automatizadas con datos sintéticos que reproducen los problemas del caso |
@@ -41,12 +42,12 @@ Arquitectura medallón (Bronze → Silver → Gold) sobre Lakehouses Delta en On
 
 ## Pruebas
 
-Las consultas y el notebook se prueban con datos sintéticos que incluyen duplicados, claves huérfanas, fechas inválidas, divisiones por cero, correcciones tardías del ERP y re-ejecuciones. **GitHub Actions las corre en cada cambio** con Spark 3.5, la misma versión mayor del runtime de Fabric 1.3 (ver la pestaña *Actions*).
+Las consultas y el notebook se prueban con datos sintéticos que incluyen duplicados, claves huérfanas, fechas inválidas, devoluciones, divisiones por cero, correcciones tardías del ERP y re-ejecuciones. **GitHub Actions las corre en cada cambio** con Spark 3.5, la misma versión mayor del runtime de Fabric 1.3 (ver la pestaña *Actions*).
 
 | Prueba | Qué verifica |
 |---|---|
-| `tests/test_sql.py` | A1: no duplicación del presupuesto, divisiones por cero y cuadre de totales · A2: detección y regla de conservación · A3: ventanas de 12 meses / 90 días y casos de borde |
-| `tests/test_pyspark.py` | 8 escenarios: primera carga · idempotencia (re-ejecución, reproceso forzado, falla antes del watermark) · corrección y anulación tardías · maestro que llega tarde · modo APPEND · compatibilidad Spark 3.5 y control bloqueante · fila fuera de la ventana del lote · guarda de volumen por mes |
+| `tests/test_sql.py` | A1: no duplicación del presupuesto, divisiones por cero y cuadre de totales · A2: detección, regla de conservación, fechas en otros formatos y fechas inválidas que no se agrupan · A3: ventanas de 12 meses / 90 días, casos de borde y notas crédito · E: fan-out, versiones vigentes, traslapes y diferencia diaria |
+| `tests/test_pyspark.py` | 9 escenarios: primera carga (con devoluciones y fechas inválidas) · idempotencia (re-ejecución, reproceso forzado, falla antes del watermark) · corrección y anulación tardías · maestro que llega tarde · modo APPEND · compatibilidad Spark 3.5 y control bloqueante con diagnóstico · fila fuera de la ventana del lote · mes anulado y guarda de volumen · dos lotes nuevos incompletos y lote sin ventana |
 
 Para ejecutarlas localmente (Python 3.11 y Java 17):
 
@@ -56,7 +57,7 @@ python tests/test_sql.py
 python tests/test_pyspark.py
 ```
 
-> Las consultas T-SQL se ejecutan en las pruebas traduciéndolas automáticamente a DuckDB con `sqlglot`. Delta Lake no está disponible en el entorno de pruebas, así que la escritura `replaceWhere` se emula con la misma semántica. En Fabric se usa Delta nativo.
+> Las consultas T-SQL se ejecutan en las pruebas traduciéndolas automáticamente a DuckDB con `sqlglot`. Delta Lake no está disponible en el entorno de pruebas, así que la escritura `replaceWhere` y el `MERGE` del watermark se emulan con la misma semántica; son lo primero por validar en Fabric, donde se usa Delta nativo.
 
 ---
 

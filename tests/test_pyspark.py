@@ -27,11 +27,12 @@ spark = (SparkSession.builder.master("local[2]").appName("test")
 spark.sparkContext.setLogLevel("ERROR")
 
 # ---------- Emulación de Lakehouse ----------
-for k in ["BRONZE", "CLIENTES", "PRODUCTOS", "ZONAS", "SILVER", "RECHAZOS"]:
+for k in ["BRONZE", "CLIENTES", "PRODUCTOS", "ZONAS", "SILVER", "RECHAZOS", "RECHAZOS_BLOQUEO"]:
     setattr(nb, f"TABLA_{k}", k.lower())
 STORE, WM = {}, {}
 nb.leer_watermark = lambda s, t: WM.get(t)
 nb.guardar_watermark = lambda s, t, v: WM.__setitem__(t, v)
+nb.guardar_diagnostico = lambda df, t: STORE.setdefault(t, []).extend(r.asDict() for r in df.collect())
 
 def escribir_emulado(df, tabla, periodos):
     nuevos = [r.asDict() for r in df.collect()]
@@ -84,26 +85,32 @@ cargar_lote("L1", "2026-09-01 02:00:00", ventana=(202607, 202609), filas=[
     ("2026-08-07", "C9", "P1", "Z2", "20", "400", "100"),          # cliente no existe
     ("2026-13-45", "C1", "P1", "Z1", "5", "50", "20"),             # fecha inválida
     ("2026-08-09", "C1", "P2", "Z1", "abc", "50", "20"),           # cantidad no numérica
-    ("2026-08-10", "",   "P2", "Z1", "5", "-50", "20"),            # clave nula + valor negativo
+    ("2026-08-10", "",   "P2", "Z1", "5", "-50", "20"),            # clave nula + signos opuestos
     ("2026-09-20", "C1", "P1", "Z1", "5", "50", "20"),             # fecha futura vs carga
+    ("2026-14-01", "C1", "P1", "Z1", "5", "50", "20"),             # otra fecha inválida, mismas medidas que la fila 6
+    ("2026-08-12", "C1", "P1", "Z1", "-2", "-20", "-12"),          # devolución: todo en negativo, es válida
 ])
 r = run()
 assert r["periodos"] == [202607, 202608, 202609]
 s = silver(); rj = {(x["_fila_origen"]): x for x in rechazos()}
-assert len(s) == 3, len(s)
-assert {x["_fila_origen"] for x in rechazos()} == {3, 5, 6, 7, 8, 9}   # dentro del mismo archivo se conserva la primera fila
+assert len(s) == 4, len(s)
+assert {x["_fila_origen"] for x in rechazos()} == {3, 5, 6, 7, 8, 9, 10}   # dentro del mismo archivo se conserva la primera fila
 assert rj[3]["motivos_rechazo"] == "DUPLICADO_EXACTO" and rj[3]["tipo_rechazo"] == "DUPLICADO"
 assert rj[5]["tipo_rechazo"] == "INTEGRIDAD_REFERENCIAL"
 assert rj[6]["motivos_rechazo"] == "FECHA_FORMATO_INVALIDO" and rj[6]["periodo_proceso"] == 202609
+# dos fechas inválidas distintas quedan en NULL pero NO se agrupan como duplicado
+assert rj[10]["motivos_rechazo"] == "FECHA_FORMATO_INVALIDO" and rj[6]["tipo_rechazo"] == rj[10]["tipo_rechazo"] == "ESTRUCTURAL"
 assert rj[7]["motivos_rechazo"] == "CANTIDAD_NO_NUMERICA"
-assert set(rj[8]["motivos_rechazo"].split(",")) == {"VALOR_NEGATIVO", "CLAVE_NULA"}
+assert set(rj[8]["motivos_rechazo"].split(",")) == {"SIGNO_INCOHERENTE", "CLAVE_NULA"}
 assert rj[9]["motivos_rechazo"] == "FECHA_FUTURA"
 c2 = [x for x in s if x["IdCliente"] == "C2"][0]
 assert c2["Fecha"] == dt.date(2026, 8, 5) and c2["MargenPct"] is None and c2["MargenValor"] == Decimal("-5.00")
 c1 = [x for x in s if x["Fecha"] == dt.date(2026, 8, 5) and x["IdCliente"] == "C1"][0]
 assert c1["MargenPct"] == Decimal("0.4000") and c1["AnioMes"] == 202608
+dev = [x for x in s if x["CantidadKg"] < 0][0]
+assert dev["MargenValor"] == Decimal("-8.00") and dev["MargenPct"] == Decimal("0.4000")
 assert r["filas_alcance"] == r["validos"] + r["rechazados"]
-print("  OK: tipos, fechas multi-formato, claves sucias, duplicados, huérfanos, margen seguro, AñoMes")
+print("  OK: tipos, fechas multi-formato, claves sucias, duplicados, huérfanos, devoluciones, margen seguro, AñoMes")
 
 # ======================= Escenario 2: idempotencia =======================
 print("Escenario 2: re-ejecución sin datos nuevos y reproceso forzado")
@@ -135,7 +142,7 @@ assert not [x for x in rechazos() if x["periodo_proceso"] == 202608]   # el hué
 sep_rech = [(x["_id_lote"], x["motivos_rechazo"]) for x in rechazos() if x["periodo_proceso"] == 202609]
 # la fila sin fecha válida de L1 se conserva como evidencia; la de fecha futura
 # de L1 queda reemplazada por la foto de septiembre que trae L2
-assert sep_rech == [("L1", "FECHA_FORMATO_INVALIDO")], sep_rech
+assert sep_rech == [("L1", "FECHA_FORMATO_INVALIDO")] * 2, sep_rech
 print("  OK: la carga más reciente del mes manda; meses no afectados quedan intactos")
 
 # ======================= Escenario 4: maestro que llega tarde =======================
@@ -189,8 +196,10 @@ try:
     run(umbral_rechazo=0.05); raise AssertionError("debió bloquear")
 except ValueError as e:
     assert "BLOQUEADO" in str(e)
-assert WM == wm_antes and silver() == silver_antes   # nada escrito, watermark intacto
-print("  OK: fecha con hora en Spark 3.5, vigencia por lote, el control bloquea antes de escribir")
+assert WM == wm_antes and silver() == silver_antes   # Silver intacto, watermark intacto
+diag = STORE.get("rechazos_bloqueo", [])           # pero los rechazos quedan para diagnóstico
+assert [(x["_id_lote"], x["motivos_rechazo"]) for x in diag] == [("M2", "CANTIDAD_NO_NUMERICA,CLIENTE_NO_EXISTE")], diag
+print("  OK: fecha con hora en Spark 3.5, vigencia por lote, el control bloquea antes de escribir y deja diagnóstico")
 
 # ===== Escenario 7: fila de julio colada en la extracción de agosto-septiembre =====
 print("Escenario 7: una fila fuera de la ventana declarada no reemplaza el mes")
@@ -227,6 +236,29 @@ r = run()          # relanzado con aprobación (umbral_caida = 1.0)
 assert 202608 in r["periodos"]                      # el mes vacío se reprocesa por la ventana declarada
 assert not [x for x in silver() if x["periodo_proceso"] == 202608]
 assert len([x for x in silver() if x["periodo_proceso"] == 202609]) == 1
-print("  OK: caída de volumen bloqueada antes de escribir; con aprobación, agosto queda vacío")
+run(forzados="202608")                              # reproceso forzado del mes anulado
+assert not [x for x in silver() if x["periodo_proceso"] == 202608], "el mes anulado no debe reaparecer"
+print("  OK: caída de volumen bloqueada antes de escribir; con aprobación, agosto queda vacío, también al forzarlo")
+
+# ===== Escenario 9: dos lotes nuevos incompletos y lote sin ventana =====
+print("Escenario 9: la guarda compara contra lo publicado en Silver; un lote sin ventana se bloquea")
+STORE.clear(); WM.clear(); BRONZE.clear()
+cargar_lote("G1", "2026-09-01 02:00:00", ventana=(202608, 202608), filas=[
+    (f"2026-08-{d:02d}", "C1", "P1", "Z1", "1", "10", "5") for d in range(1, 11)])
+run()
+cargar_lote("G2", "2026-09-02 02:00:00", ventana=(202608, 202608), filas=[("2026-08-01", "C1", "P1", "Z1", "1", "10", "5")])
+cargar_lote("G3", "2026-09-03 02:00:00", ventana=(202608, 202608), filas=[("2026-08-01", "C1", "P1", "Z1", "1", "10", "5")])
+try:      # G3 (1 fila) frente a G1 (10 filas, lo publicado), no frente a G2
+    run(umbral_caida=0.30); raise AssertionError("debió bloquear por caída de volumen")
+except ValueError as e:
+    assert "'filas_lote_anterior': 10" in str(e), str(e)
+STORE.clear(); WM.clear(); BRONZE.clear()
+cargar_lote("S1", "2026-09-01 02:00:00", filas=[("2026-08-01", "C1", "P1", "Z1", "1", "10", "5")])
+try:
+    run(); raise AssertionError("debió bloquear: lote sin ventana declarada")
+except ValueError as e:
+    assert "sin ventana" in str(e)
+assert not STORE and not WM
+print("  OK: dos lotes nuevos incompletos se comparan contra lo publicado; lote sin ventana bloqueado")
 print("\nTODAS LAS PRUEBAS PYSPARK PASARON")
 spark.stop()
