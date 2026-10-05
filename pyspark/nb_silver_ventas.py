@@ -70,8 +70,11 @@ UMBRAL_CAIDA_VOLUMEN = 0.30
 # Constantes del formato de origen (no las envía el pipeline)
 # Formato numérico acordado con el ERP: punto decimal y sin separador de
 # miles ("1234.56"). Un valor como "1.234,56" se rechaza como no numérico.
-# Del más específico al menos específico
-FORMATOS_FECHA = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "dd/MM/yyyy", "yyyyMMdd"]
+# Formatos de fecha aceptados, del más específico al menos específico. El
+# primero cubre las fechas con hora como las serializa SQL Server:
+# "2026-08-15 10:30:00", "2026-08-15T10:30:00" y con fracción de segundo
+# (hasta 7 dígitos). Un texto con basura al final no se acepta.
+FORMATOS_FECHA = ["yyyy-MM-dd[ ]['T']HH:mm:ss[.SSSSSSS]", "yyyy-MM-dd", "dd/MM/yyyy", "yyyyMMdd"]
 COLS_CLAVE     = ["IdCliente", "IdProducto", "IdZona"]
 COLS_NEGOCIO   = ["Fecha", "IdCliente", "IdProducto", "IdZona",
                   "CantidadKg", "ValorSubtotal", "CostoVariable"]
@@ -104,7 +107,7 @@ def tipar(df: DataFrame) -> DataFrame:
     try_cast / try_to_timestamp devuelven NULL en vez de fallar, y se
     conserva el valor crudo (_raw) para poder explicar el rechazo."""
     fecha_parseada = F.coalesce(*[
-        F.expr(f"try_to_timestamp(trim(Fecha), '{fmt}')") for fmt in FORMATOS_FECHA
+        F.expr(f'try_to_timestamp(trim(Fecha), "{fmt}")') for fmt in FORMATOS_FECHA   # comillas dobles: el patrón lleva 'T'
     ])
     out = df
     for c in COLS_NEGOCIO:
@@ -154,8 +157,10 @@ def seleccionar_carga_vigente(df: DataFrame, modo: str, lotes: DataFrame = None)
     if modo == "APPEND":
         return df.withColumn("_fuera_de_ventana", F.lit(False))
     lotes = lotes if lotes is not None else _lotes(df)
+    # Lote vigente por mes: el de carga más reciente; si dos lotes tienen la
+    # misma _fecha_carga, desempate determinístico por _id_lote.
     vigente = (_cobertura(df, lotes).groupBy("periodo_proceso")
-                             .agg(F.max("_ts_lote").alias("_ts_vigente")))
+                 .agg(F.max(F.struct("_ts_lote", "_id_lote"))["_id_lote"].alias("_lote_vigente")))
     en_ventana = F.coalesce(
         F.col("periodo_proceso").between(F.col("_desde"), F.col("_hasta")), F.lit(False))
     out = (df.join(F.broadcast(lotes), "_id_lote")
@@ -165,8 +170,8 @@ def seleccionar_carga_vigente(df: DataFrame, modo: str, lotes: DataFrame = None)
     # rechazos); y filas sin fecha válida, que no pertenecen a ningún mes de
     # negocio y quedan en rechazos como evidencia hasta corregirse en origen.
     return (out.filter(F.col("Fecha").isNull() | F.col("_fuera_de_ventana")
-                       | (F.col("_ts_lote") == F.col("_ts_vigente")))
-               .drop("_ts_lote", "_ts_vigente", "_desde", "_hasta"))
+                       | (F.col("_id_lote") == F.col("_lote_vigente")))
+               .drop("_ts_lote", "_lote_vigente", "_desde", "_hasta"))
 
 
 def caidas_de_volumen(df: DataFrame, umbral: float, wm_anterior=None,
@@ -192,7 +197,7 @@ def caidas_de_volumen(df: DataFrame, umbral: float, wm_anterior=None,
                .withColumn("es_nuevo", F.col("_ts_lote") > F.lit(wm_anterior))
                # el lote más reciente de cada grupo (nuevos / ya procesados)
                .groupBy("periodo_proceso", "es_nuevo")
-               .agg(F.max_by("n", "_ts_lote").alias("n"))
+               .agg(F.max_by("n", F.struct("_ts_lote", "_id_lote")).alias("n"))
                .collect())
     por_mes = {}
     for r in filas:

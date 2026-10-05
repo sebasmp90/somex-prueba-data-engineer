@@ -19,6 +19,10 @@
    5. Las descripciones (Zona, Producto) se toman con LEFT JOIN a los
       maestros: una venta histórica cuyo producto ya no existe en el
       maestro NO se pierde; se etiqueta como 'NO ENCONTRADO EN MAESTRO'.
+      Supuesto: los maestros tienen UNA fila por IdZona / IdProducto (lo
+      garantiza la regla bloqueante D1-2). Si un maestro guardara la
+      historia de nombres, este LEFT JOIN duplicaría ventas y presupuesto;
+      esa historia se maneja en Gold con dim_zona SCD2.
    ===================================================================== */
 
 WITH ventas_dedup AS (

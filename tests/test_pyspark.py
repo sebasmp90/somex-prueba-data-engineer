@@ -189,6 +189,15 @@ assert spark.conf.get("spark.sql.legacy.timeParserPolicy") == "CORRECTED"
 assert spark.conf.get("spark.sql.session.timeZone") == "America/Bogota"
 assert len(silver()) == 2, "el lote M1 completo debe quedar vigente aunque sus archivos tengan horas distintas"
 assert {x["Fecha"] for x in silver()} == {dt.date(2026, 8, 15), dt.date(2026, 8, 16)}
+# Formatos de fecha como los serializa SQL Server; con basura al final no se acepta
+fechas = ["2026-08-15T10:30:00", "2026-08-15 10:30:00.000", "2026-08-15 10:30:00.0000000",
+          "2026-08-15", "15/08/2026", "20260815", "2026-08-15 basura"]
+prueba = spark.createDataFrame(
+    [(i, f, "C1", "P1", "Z1", "1", "1", "1", dt.datetime(2026, 9, 1)) for i, f in enumerate(fechas)],
+    "i int, Fecha string, IdCliente string, IdProducto string, IdZona string, CantidadKg string, "
+    "ValorSubtotal string, CostoVariable string, _fecha_carga timestamp")
+leidas = [r["Fecha"] for r in nb.tipar(prueba).orderBy("i").collect()]
+assert leidas == [dt.date(2026, 8, 15)] * 6 + [None], leidas
 wm_antes, silver_antes = dict(WM), silver()
 cargar_lote("M2", "2026-09-02 02:00:00", ventana=(202608, 202608), filas=[("2026-08-15", "C1", "P1", "Z1", "1", "10", "5"),
                                           ("2026-08-16", "C9", "P1", "Z1", "x", "20", "5")])  # 50 % malo
@@ -199,7 +208,7 @@ except ValueError as e:
 assert WM == wm_antes and silver() == silver_antes   # Silver intacto, watermark intacto
 diag = STORE.get("rechazos_bloqueo", [])           # pero los rechazos quedan para diagnóstico
 assert [(x["_id_lote"], x["motivos_rechazo"]) for x in diag] == [("M2", "CANTIDAD_NO_NUMERICA,CLIENTE_NO_EXISTE")], diag
-print("  OK: fecha con hora en Spark 3.5, vigencia por lote, el control bloquea antes de escribir y deja diagnóstico")
+print("  OK: fechas con hora (también con 'T' y fracción) en Spark 3.5, vigencia por lote, el control bloquea antes de escribir y deja diagnóstico")
 
 # ===== Escenario 7: fila de julio colada en la extracción de agosto-septiembre =====
 print("Escenario 7: una fila fuera de la ventana declarada no reemplaza el mes")
@@ -241,7 +250,7 @@ assert not [x for x in silver() if x["periodo_proceso"] == 202608], "el mes anul
 print("  OK: caída de volumen bloqueada antes de escribir; con aprobación, agosto queda vacío, también al forzarlo")
 
 # ===== Escenario 9: dos lotes nuevos incompletos y lote sin ventana =====
-print("Escenario 9: la guarda compara contra lo publicado en Silver; un lote sin ventana se bloquea")
+print("Escenario 9: la guarda compara contra lo publicado en Silver; lote sin ventana; dos lotes con la misma hora")
 STORE.clear(); WM.clear(); BRONZE.clear()
 cargar_lote("G1", "2026-09-01 02:00:00", ventana=(202608, 202608), filas=[
     (f"2026-08-{d:02d}", "C1", "P1", "Z1", "1", "10", "5") for d in range(1, 11)])
@@ -259,6 +268,14 @@ try:
 except ValueError as e:
     assert "sin ventana" in str(e)
 assert not STORE and not WM
-print("  OK: dos lotes nuevos incompletos se comparan contra lo publicado; lote sin ventana bloqueado")
+STORE.clear(); WM.clear(); BRONZE.clear()        # dos lotes con la misma _fecha_carga para agosto
+cargar_lote("T1", "2026-09-01 02:00:00", ventana=(202608, 202608), filas=[
+    ("2026-08-01", "C1", "P1", "Z1", "1", "10", "5"), ("2026-08-02", "C1", "P1", "Z1", "1", "10", "5")])
+cargar_lote("T2", "2026-09-01 02:00:00", ventana=(202608, 202608), filas=[
+    ("2026-08-01", "C1", "P1", "Z1", "1", "10", "5"), ("2026-08-03", "C1", "P1", "Z1", "1", "10", "5")])
+run()
+ago = silver()
+assert len(ago) == 2 and all(x["_id_lote"] == "T2" for x in ago), [(x["Fecha"], x["_id_lote"]) for x in ago]
+print("  OK: lotes nuevos incompletos contra lo publicado; lote sin ventana bloqueado; empate de hora resuelto por lote")
 print("\nTODAS LAS PRUEBAS PYSPARK PASARON")
 spark.stop()

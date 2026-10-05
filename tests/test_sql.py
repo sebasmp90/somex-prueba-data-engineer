@@ -63,6 +63,9 @@ extra = pd.DataFrame([
     ("07/08/2026", "C3", "P2", "Z2", "5.0", "50.0", "20.0", "2026-09-01", "f9", 22),       # distintos: no son duplicado
     ("2026-13-45", "C3", "P1", "Z1", "5.0", "50.0", "20.0", "2026-09-01", "f9", 23),       # dos fechas inválidas
     ("2026-14-01", "C3", "P1", "Z1", "5.0", "50.0", "20.0", "2026-09-01", "f9", 24),       # distintas
+    ("2026-08-05T09:15:00", "C1", "P1", "Z1", "100.0", "1000.0", "600.0", "2026-08-30", "f9", 25),     # ISO con 'T'
+    ("2026-08-05 09:15:00.0000000", "C1", "P1", "Z1", "100.0", "1000.0", "600.0", "2026-08-29", "f9", 26),  # con fracción
+    ("2026-08-05 basura", "C1", "P1", "Z1", "100.0", "1000.0", "600.0", "2026-08-28", "f9", 27),      # texto sobrante
 ], columns=bronze.columns)
 bronze = pd.concat([bronze, extra], ignore_index=True)
 bronze["_fila_origen"] = bronze["_fila_origen"].astype(int)
@@ -122,6 +125,8 @@ assert m.Accion[1] == m.Accion[2] == "DESCARTAR"
 assert m.Accion[20] == "DESCARTAR"          # '05/08/2026' se lee como 5 de agosto (no 8 de mayo)
 assert 21 not in m.index and 22 not in m.index      # días distintos: no hay duplicado
 assert m.Accion[23] == m.Accion[24] == "NO_EVALUABLE"   # fechas inválidas: aparte, no como duplicado
+assert m.Accion[25] == m.Accion[26] == "DESCARTAR"       # ISO con 'T' o fracción: mismo día que las filas 1-3
+assert m.Accion[27] == "NO_EVALUABLE"                    # texto sobrante: no se acepta
 assert m.Accion[4] == "CONSERVAR" and m.RequiereRevision[4] == 1   # probable: no se borra, se revisa
 assert m.RequiereRevision.eq(1).all()        # toda la llave queda marcada para revisión
 assert impacto.ValorConDuplicados[0] - impacto.ValorSinDuplicados[0] == 2000

@@ -50,9 +50,11 @@ ORDER BY ValorInflado DESC;
 /* ---------- 2. Marcado registro a registro + regla de conservación (sobre Bronze) ----------
    En Bronze todo es texto: '100' y '100.0' no se verían iguales. Por eso se
    tipan las medidas, la fecha y las claves ANTES de comparar, con los mismos
-   formatos de fecha del notebook de C1. La fecha se convierte con estilo
-   explícito (TRY_CONVERT 103 / 23 / 112): un TRY_CAST de '05/08/2026'
-   dependería del idioma de la sesión y podría leerlo como 8 de mayo.
+   formatos de fecha del notebook de C1. dd/MM/yyyy y yyyyMMdd se convierten
+   con estilo explícito (TRY_CONVERT 103 / 112): un TRY_CAST de '05/08/2026'
+   dependería del idioma de la sesión y podría leerlo como 8 de mayo. El
+   formato ISO (con o sin hora, con 'T' o fracción de segundo) se lee como
+   DATETIME2, que no depende del idioma y rechaza texto sobrante.
    Las filas cuya fecha o medidas no se pueden tipar NO entran al marcado:
    quedarían en NULL y dos fechas inválidas distintas parecerían iguales.
    Se listan aparte como NO_EVALUABLE (en Silver son rechazos ESTRUCTURAL). */
@@ -60,8 +62,8 @@ WITH tipado AS (
     SELECT  b._fecha_carga, b._archivo_origen, b._fila_origen,
             CASE WHEN SUBSTRING(TRIM(b.Fecha), 3, 1) = '/'           -- dd/MM/yyyy
                       THEN TRY_CONVERT(DATE, TRIM(b.Fecha), 103)
-                 WHEN SUBSTRING(TRIM(b.Fecha), 5, 1) = '-'           -- yyyy-MM-dd [HH:mm:ss]
-                      THEN TRY_CONVERT(DATE, LEFT(TRIM(b.Fecha), 10), 23)
+                 WHEN SUBSTRING(TRIM(b.Fecha), 5, 1) = '-'           -- yyyy-MM-dd[ |T]HH:mm:ss[.fffffff]
+                      THEN CAST(TRY_CAST(TRIM(b.Fecha) AS DATETIME2) AS DATE)
                  WHEN LEN(TRIM(b.Fecha)) = 8                         -- yyyyMMdd
                       THEN TRY_CONVERT(DATE, TRIM(b.Fecha), 112)
             END                                        AS Fecha,
