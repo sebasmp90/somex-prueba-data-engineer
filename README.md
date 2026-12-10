@@ -1,5 +1,9 @@
 # Prueba técnica · Ingeniero/a de Datos – Somex S.A.S.
 
+[![Pruebas](https://github.com/sebasmp90/somex-prueba-data-engineer/actions/workflows/tests.yml/badge.svg)](https://github.com/sebasmp90/somex-prueba-data-engineer/actions/workflows/tests.yml)
+
+> **English:** Data Engineer technical assessment for Somex: a commercial data warehouse on Microsoft Fabric with a medallion architecture, idempotent incremental PySpark, a star schema with SCD2 dimensions, data-quality SQL and ERP reconciliation, tested automatically with GitHub Actions.
+
 **Candidato:** Sebastián Muñoz Palacio · **Entrega:** octubre de 2026
 
 Solución al caso de Data Warehouse comercial en **Microsoft Fabric**. Las respuestas completas, los supuestos y la justificación de cada decisión están en el documento:
